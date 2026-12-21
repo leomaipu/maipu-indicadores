@@ -6,6 +6,7 @@ API interna de solo lectura. Solo se publica en la red Docker interna y exige el
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
@@ -74,7 +75,7 @@ def _fecha(request: HttpRequest) -> date:
     if not texto:
         return timezone.localdate()
     try:
-        if len(texto) != 10:  # solo AAAA-MM-DD (fromisoformat también acepta "20261221" o "2026-W52-1")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", texto):  # fromisoformat también acepta "20261221" o "2026-W52-1"
             raise ValueError
         fecha = date.fromisoformat(texto)
     except ValueError:

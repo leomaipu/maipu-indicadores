@@ -82,6 +82,7 @@ class TestApi:
             ("/v1/indicadores/utm/", 404),  # sin datos
             ("/v1/indicadores/utm/?fecha=21-12-2026", 400),
             ("/v1/indicadores/utm/?fecha=20261221", 400),
+            ("/v1/indicadores/utm/?fecha=2026-W52-1", 400),
             ("/v1/indicadores/utm/?fecha=1900-01-01", 400),
             ("/v1/indicadores/utm/?fecha=2030-01-01", 400),
             ("/v1/indicadores/utm/serie/?meses=0", 400),

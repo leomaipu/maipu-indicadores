@@ -79,6 +79,29 @@ def test_rechaza_salto_y_fecha_futura_sin_guardar():
     assert repo.obtener(Indicador.UTM, date(2026, 12, 1)) is None
 
 
+def test_falla_del_anio_siguiente_no_impide_el_actual():
+    class FuenteQueFallaEn2027(FuenteFalsa):
+        def valores(self, indicador, anio, mes=None):
+            if anio == 2027:
+                raise TimeoutError("lenta")
+            return super().valores(indicador, anio, mes)
+
+    repo = RepoMemoria(utm(date(2025, 12, 1), "69000"))
+    fuente = FuenteQueFallaEn2027({2026: [utm(date(2026, 12, 1), "72802")]})
+    assert sincronizar(Indicador.UTM, fuente, repo, REGLAS, date(2026, 12, 21)).guardados == 1
+
+
+def test_falla_del_anio_actual_se_propaga():
+    import pytest
+
+    class FuenteCaida(FuenteFalsa):
+        def valores(self, indicador, anio, mes=None):
+            raise TimeoutError("caída")
+
+    with pytest.raises(TimeoutError):
+        sincronizar(Indicador.UTM, FuenteCaida({}), RepoMemoria(), REGLAS, date(2026, 12, 21))
+
+
 def test_en_diciembre_tambien_consulta_el_anio_siguiente():
     repo = RepoMemoria(ValorIndicador(Indicador.UF, date(2025, 12, 31), D("39000.00"), "CMF"))
     assert anios_a_consultar(Indicador.UF, date(2026, 12, 21), repo) == [2026, 2027]

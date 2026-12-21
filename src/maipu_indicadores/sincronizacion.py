@@ -78,6 +78,10 @@ def sincronizar(
             recibidos.extend(fuente.valores(indicador, anio))
         except SinDatos:
             continue
+        except Exception:  # noqa: BLE001
+            # El año siguiente es solo un adelanto: si esa consulta falla, se sigue con lo del año actual.
+            if anio <= hoy.year:
+                raise
     limite = hoy + timedelta(days=DIAS_FUTUROS_MAXIMOS)
     for valor in sorted({v.fecha: v for v in recibidos}.values(), key=lambda v: v.fecha):
         _procesar(valor, repositorio, reglas, limite, resultado)

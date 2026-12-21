@@ -8,7 +8,8 @@
 #   docker compose run --rm -v ./secretos/apps:/salida:Z web python manage.py crear_token reservas --carpeta /salida
 #   docker compose restart web
 #   docker compose exec worker python manage.py sincronizar_indicadores
-# Los secretos los lee el usuario 10001 del contenedor: sudo chown 10001 secretos/cmf.key (permiso 600).
+# Los secretos los lee el usuario 10001 del contenedor: sudo chown -R 10001 secretos (archivos con permiso 600).
+# Un .token que el 10001 no pueda leer detiene el contenedor web al arrancar (a propósito).
 services:
   db:
     image: postgres:17-alpine

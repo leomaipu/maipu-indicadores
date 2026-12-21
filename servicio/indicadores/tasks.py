@@ -42,8 +42,8 @@ def sincronizar_indicador(codigo: str, fuente: FuenteCMF) -> Resultado | None:
         return None
     except Exception as exc:  # noqa: BLE001 - una falla de la base no debe impedir los otros indicadores
         # Ej.: IntegrityError si alguien registró el mismo valor en el admin durante la corrida.
-        # El tipo, no el mensaje: así nada que venga de afuera llega al registro.
-        logger.exception("Falla inesperada al sincronizar %s (%s).", indicador, type(exc).__name__)
+        # Solo el tipo, sin traza ni mensaje: así nada que venga de afuera llega al registro ni a GlitchTip.
+        logger.error("Falla inesperada al sincronizar %s (%s).", indicador, type(exc).__name__)
         Sincronizacion.objects.create(
             indicador=indicador.value, exitosa=False, detalle=f"Falla inesperada: {type(exc).__name__}"
         )

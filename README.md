@@ -59,7 +59,8 @@ Todas con la cabecera `Authorization: Bearer <token>`. Valores como texto decima
 ```bash
 scripts/pruebas.sh                 # Ruff + pruebas dentro de la imagen de producción + coverage.xml
 cp .env.example .env               # completar (ver comentarios)
-mkdir -p secretos/apps             # secretos/cmf.key = la key; sudo chown 10001 secretos/cmf.key; nunca a git
+mkdir -p secretos/apps             # secretos/cmf.key = la key (nunca a git)
+sudo chown -R 10001 secretos       # el contenedor corre como uid 10001: debe poder leer y crear archivos ahí
 docker compose up -d --build
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
