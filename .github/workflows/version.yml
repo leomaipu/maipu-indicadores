@@ -1,0 +1,25 @@
+name: Versión
+
+# Cada vez que algo entra a Dev, release-please mantiene abierto un PR «chore: versión X.Y.Z» que
+# sube el número en src/maipu_indicadores/version.py y escribe el CHANGELOG. Al mergearlo crea el tag.
+on:
+  push:
+    branches: [Dev]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          target-branch: Dev
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

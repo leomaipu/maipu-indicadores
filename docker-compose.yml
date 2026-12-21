@@ -1,0 +1,67 @@
+# Entorno de DESARROLLO local. No usar en servidores (ver docs/operacion.md).
+# Las claves no van aquí: se leen de .env (copiar .env.example y completar). Así el compose no
+# contiene secretos ni siquiera de desarrollo.
+#   cp .env.example .env   # y completar
+#   docker compose up -d --build
+#   docker compose exec web python manage.py migrate
+#   docker compose exec web python manage.py createsuperuser
+#   docker compose exec worker python manage.py sincronizar_indicadores
+services:
+  db:
+    image: postgres:17-alpine
+    env_file: .env
+    environment:
+      POSTGRES_DB: indicadores
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+
+  valkey:
+    image: valkey/valkey:8.1.10-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+
+  web:
+    build: {context: ., target: produccion}
+    env_file: .env
+    environment: &comun
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/indicadores
+      VALKEY_URL: redis://valkey:6379/0
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,web
+      DJANGO_CSRF_TRUSTED_ORIGINS: http://localhost:8010
+      DETRAS_DE_PROXY: "false"
+      INDICADORES_TOKENS_DIR: /run/secretos/apps
+      CMF_API_KEY_FILE: /run/secretos/cmf.key
+    volumes:
+      - ./secretos:/run/secretos:ro,Z
+    read_only: true
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:8010:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build: {context: ., target: produccion}
+    env_file: .env
+    environment: *comun
+    volumes:
+      - ./secretos:/run/secretos:ro,Z
+    read_only: true
+    tmpfs: [/tmp]
+    command: celery -A config worker --loglevel=info --without-mingle --without-gossip
+    depends_on: [db, valkey]
+
+  beat:
+    build: {context: ., target: produccion}
+    env_file: .env
+    environment: *comun
+    read_only: true
+    tmpfs: [/tmp]
+    command: celery -A config beat --loglevel=info
+    depends_on: [valkey]
+
+volumes:
+  datos:

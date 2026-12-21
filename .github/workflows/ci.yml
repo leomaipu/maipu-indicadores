@@ -1,0 +1,70 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, Dev]
+
+permissions:
+  contents: read
+
+jobs:
+  # release-please calcula la versión con estos mensajes: un commit sin «tipo: descripción» no cuenta.
+  commits:
+    if: github.event_name == 'pull_request' && github.base_ref == 'Dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: "mensajes de commit con el formato «tipo: descripción»"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          formato='^(feat|fix|perf|revert|docs|style|refactor|test|build|ci|chore)(\([^)]+\))?!?: .+'
+          malos=$(git log --no-merges --format='%s' "$BASE..$HEAD" | grep -vE "$formato" || true)
+          if [ -n "$malos" ]; then
+            echo "::error::Commits sin el formato «tipo: descripción»:"
+            echo "$malos"
+            exit 1
+          fi
+
+  # Ruff y pytest DENTRO de la imagen de producción, contra PostgreSQL 17, más una prueba de humo
+  # sobre la imagen pura (detecta dependencias de runtime faltantes). Igual que en el equipo local.
+  pruebas:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: scripts/pruebas.sh
+
+  # Secretos: el repositorio es PÚBLICO. Ninguna key ni token puede entrar.
+  secretos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (historial completo)
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.0 git /repo --redact --no-banner
+
+  seguridad:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: semgrep (reglas OSS de Python y Django)
+        run: docker run --rm -v "$PWD:/src" semgrep/semgrep:1.140.0 semgrep scan --config p/python --config p/django --error --metrics=off /src
+      - name: trivy (vulnerabilidades de la imagen)
+        run: |
+          docker build -q --target produccion -t maipu/indicadores:ci .
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.68.1 \
+            image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed maipu/indicadores:ci

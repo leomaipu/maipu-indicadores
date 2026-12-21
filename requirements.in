@@ -1,0 +1,12 @@
+# Dependencias del SERVICIO (la librería cliente no tiene). Regenerar requirements.txt con:
+#   docker run --rm -v "$PWD:/src:Z" -w /src python:3.13-slim-bookworm \
+#     sh -c "pip install -q pip-tools==7.6.2 && pip-compile -q --generate-hashes --strip-extras --allow-unsafe requirements-dev.in && pip-compile -q --generate-hashes --strip-extras --allow-unsafe requirements.in"
+django==6.1.4             # BSD-3-Clause
+django-environ==0.14.0    # MIT
+psycopg[binary]==3.3.6    # LGPL-3.0
+celery==5.6.3             # BSD-3-Clause
+redis==8.1.0              # MIT (cliente de Valkey)
+packaging==26.4           # Apache-2.0 o BSD (lo importa kombu para hablar con Valkey; no lo declara)
+gunicorn==26.2.0          # MIT
+whitenoise==6.12.0        # MIT
+sentry-sdk==2.71.0        # MIT (errores a GlitchTip)

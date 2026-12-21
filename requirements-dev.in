@@ -1,0 +1,8 @@
+# Herramientas de prueba y calidad (no van a la imagen de producción).
+-c requirements.txt
+-r requirements.in
+pytest==9.1.1             # MIT
+pytest-django==4.14.0     # BSD-3-Clause
+pytest-cov==7.1.0         # MIT
+ruff==0.17.7              # MIT
+setuptools==80.9.0        # MIT

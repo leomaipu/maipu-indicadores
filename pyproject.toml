@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "maipu-indicadores"
+version = "0.0.0"
+description = "UTM, UF y dólar observado de la CMF: núcleo, adaptador y librería cliente del servicio compartido."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+# Sin dependencias: la librería cliente usa solo la biblioteca estándar de Python.
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+pythonpath = ["servicio", "tests"]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["servicio/indicadores/migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "SIM", "C90", "N", "PL"]
+ignore = ["PLR2004", "PLR0913", "N818"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "PLR0915", "PLC0415", "S310"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["maipu_indicadores", "indicadores", "config"]
+
+[tool.coverage.run]
+source = ["maipu_indicadores", "indicadores", "config"]
+omit = ["*/migrations/*", "servicio/config/wsgi.py"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
