@@ -165,7 +165,10 @@ CELERY_WORKER_CONCURRENCY = env.int("CELERY_WORKER_CONCURRENCY", default=1)
 CELERY_WORKER_ENABLE_REMOTE_CONTROL = False
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BROKER_TRANSPORT_OPTIONS = {"global_keyprefix": env.str("CELERY_KEY_PREFIX", default="indicadores:")}
-CELERY_BEAT_SCHEDULE_FILENAME = env.str("CELERY_BEAT_SCHEDULE_FILENAME", default="/tmp/celerybeat-schedule")  # noqa: S108 - contenedor de solo lectura con tmpfs en /tmp
+# Carpeta privada del usuario del contenedor (700), montada como tmpfs en el contenedor beat; no /tmp.
+CELERY_BEAT_SCHEDULE_FILENAME = env.str(
+    "CELERY_BEAT_SCHEDULE_FILENAME", default=str(BASE_DIR.parent / "beat" / "celerybeat-schedule")
+)
 # Por defecto 4 veces al día (≈ 370 consultas al mes con los 3 indicadores; la cuota es 10.000).
 CELERY_BEAT_SCHEDULE = {
     "sincronizar-indicadores": {

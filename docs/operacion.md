@@ -8,7 +8,7 @@ Una sola imagen (`maipu/indicadores:<commit>`) con tres usos:
 |---|---|---|---|
 | web | (por defecto) Gunicorn | `maipu-indicadores` (interna, apps) y la de su base de datos | tokens de las apps |
 | worker | `celery -A config worker --without-mingle --without-gossip` | base de datos y **salida a Internet** (`maipu-indicadores-salida`) | key de la CMF |
-| beat | `celery -A config beat` | Valkey | — |
+| beat | `celery -A config beat` | Valkey | tmpfs en `/app/beat` (uid 10001, modo 700) |
 
 - Todos con `read_only: true`, `tmpfs: /tmp`, usuario 10001 y sin puertos publicados. El admin se publica
   solo si se quiere, detrás del HAProxy (HTTPS).

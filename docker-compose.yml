@@ -59,7 +59,7 @@ services:
     env_file: .env
     environment: *comun
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: ["/tmp", "/app/beat:uid=10001,gid=10001,mode=0700"]
     command: celery -A config beat --loglevel=info
     depends_on: [valkey]
 

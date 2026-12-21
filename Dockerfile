@@ -27,7 +27,9 @@ RUN cd servicio && DJANGO_SECRET_KEY=solo-para-construir DJANGO_ALLOWED_HOSTS=lo
     python manage.py collectstatic --noinput -v0
 
 RUN groupadd --system --gid 10001 app \
-    && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
+    && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app \
+    && install -d -o 10001 -g 10001 -m 700 /app/beat
+# /app/beat: punto de montaje (tmpfs) para el archivo de horario de beat; la imagen no guarda nada ahí.
 USER 10001:10001
 WORKDIR /app/servicio
 ENV DJANGO_SETTINGS_MODULE=config.settings

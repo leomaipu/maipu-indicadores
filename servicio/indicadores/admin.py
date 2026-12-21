@@ -22,27 +22,27 @@ class ValorManualForm(forms.ModelForm):
 
     def clean(self):
         datos = super().clean()
-        codigo, fecha, valor, nota = (datos.get(c) for c in ("indicador", "fecha", "valor", "nota"))
-        if not (codigo and fecha and valor is not None):
-            return datos
-        indicador = Indicador(codigo)
-        if not (nota or "").strip():
+        codigo, fecha, valor = (datos.get(c) for c in ("indicador", "fecha", "valor"))
+        if not (datos.get("nota") or "").strip():
             self.add_error("nota", "Indique de dónde sale el valor y por qué se registra a mano.")
+        if codigo and fecha and valor is not None:
+            for campo, error in self._errores(Indicador(codigo), fecha, valor):
+                self.add_error(campo, error)
+        return datos
+
+    @staticmethod
+    def _errores(indicador, fecha, valor):
+        """(campo, mensaje) de cada problema, en orden: forma, duplicado y luego reglas de cordura."""
         if indicador is Indicador.UTM and fecha.day != 1:
-            self.add_error("fecha", "La UTM rige desde el día 1 del mes.")
-            return datos
+            return [("fecha", "La UTM rige desde el día 1 del mes.")]
         if valor.as_tuple().exponent < -DECIMALES[indicador]:
-            self.add_error("valor", f"{indicador} se publica con {DECIMALES[indicador]} decimales.")
-            return datos
+            return [("valor", f"{indicador} se publica con {DECIMALES[indicador]} decimales.")]
         repositorio = RepositorioDjango()
         if repositorio.obtener(indicador, fecha):
-            self.add_error("fecha", "Ya hay un valor para esa fecha. Si es manual y está mal, bórrelo primero.")
-            return datos
+            return [("fecha", "Ya hay un valor para esa fecha. Si es manual y está mal, bórrelo primero.")]
         reglas = ReglasValidacion(**settings.INDICADORES_REGLAS[indicador.value])
         nuevo = ValorIndicador(indicador, fecha, valor, "Manual")
-        for error in validar(nuevo, repositorio.anterior(indicador, fecha), reglas):
-            self.add_error("valor", error)
-        return datos
+        return [("valor", e) for e in validar(nuevo, repositorio.anterior(indicador, fecha), reglas)]
 
 
 @admin.register(ValorGuardado)
