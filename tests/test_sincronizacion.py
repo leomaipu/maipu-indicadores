@@ -50,7 +50,8 @@ def test_primera_carga_trae_el_anio_anterior_y_guarda_en_orden():
     repo = RepoMemoria()
     resultado = sincronizar(Indicador.UTM, fuente, repo, REGLAS, date(2026, 12, 21))
     assert resultado.ok and resultado.guardados == 2
-    assert fuente.consultas == [(Indicador.UTM, 2025), (Indicador.UTM, 2026)]
+    # 2027 aún sin datos (404): se ignora sin error.
+    assert fuente.consultas == [(Indicador.UTM, 2025), (Indicador.UTM, 2026), (Indicador.UTM, 2027)]
 
 
 def test_corrida_normal_solo_el_anio_actual_y_sin_cambios():
@@ -59,7 +60,7 @@ def test_corrida_normal_solo_el_anio_actual_y_sin_cambios():
     fuente = FuenteFalsa({2026: [existente]})
     resultado = sincronizar(Indicador.UTM, fuente, repo, REGLAS, date(2026, 12, 21))
     assert resultado.ok and resultado.sin_cambios == 1 and resultado.guardados == 0
-    assert fuente.consultas == [(Indicador.UTM, 2026)]
+    assert fuente.consultas == [(Indicador.UTM, 2026), (Indicador.UTM, 2027)]
 
 
 def test_conflicto_no_sobrescribe():
@@ -78,8 +79,9 @@ def test_rechaza_salto_y_fecha_futura_sin_guardar():
     assert repo.obtener(Indicador.UTM, date(2026, 12, 1)) is None
 
 
-def test_uf_en_diciembre_tambien_consulta_el_anio_siguiente():
+def test_en_diciembre_tambien_consulta_el_anio_siguiente():
     repo = RepoMemoria(ValorIndicador(Indicador.UF, date(2025, 12, 31), D("39000.00"), "CMF"))
     assert anios_a_consultar(Indicador.UF, date(2026, 12, 21), repo) == [2026, 2027]
     assert anios_a_consultar(Indicador.UF, date(2026, 11, 21), repo) == [2026]
-    assert anios_a_consultar(Indicador.UTM, date(2026, 12, 21), RepoMemoria()) == [2025, 2026]
+    assert anios_a_consultar(Indicador.UTM, date(2026, 12, 21), RepoMemoria()) == [2025, 2026, 2027]
+    assert anios_a_consultar(Indicador.UTM, date(2026, 6, 1), RepoMemoria()) == [2025, 2026]

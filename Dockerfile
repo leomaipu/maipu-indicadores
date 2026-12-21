@@ -24,6 +24,7 @@ ENV PYTHONPATH=/app/src
 # Estáticos del admin dentro de la imagen (no se conecta a nada: claves solo para este paso).
 ENV DJANGO_STATIC_ROOT=/app/staticfiles
 RUN cd servicio && DJANGO_SECRET_KEY=solo-para-construir DJANGO_ALLOWED_HOSTS=localhost \
+    DATABASE_URL=postgres://construccion@localhost/construccion VALKEY_URL=redis://localhost:6379/0 \
     python manage.py collectstatic --noinput -v0
 
 RUN groupadd --system --gid 10001 app \
@@ -35,6 +36,7 @@ WORKDIR /app/servicio
 ENV DJANGO_SETTINGS_MODULE=config.settings
 EXPOSE 8000
 
+# Solo tiene sentido en el contenedor web: worker y beat lo desactivan (healthcheck: disable).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/salud/', timeout=4).status == 200 else 1)"
 

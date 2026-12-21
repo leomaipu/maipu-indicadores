@@ -28,7 +28,7 @@ addopts = "-p no:cacheprovider"
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-extend-exclude = ["servicio/indicadores/migrations"]
+extend-exclude = ["servicio/indicadores/migrations", "beat"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "SIM", "C90", "N", "PL"]

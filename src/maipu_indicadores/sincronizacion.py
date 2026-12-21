@@ -56,8 +56,10 @@ def anios_a_consultar(indicador: Indicador, hoy: date, repositorio: Repositorio)
     anios = [hoy.year]
     if not repositorio.hay_valores_del_anio(indicador, hoy.year - 1):
         anios.insert(0, hoy.year - 1)
-    if hoy.month == 12 and indicador is Indicador.UF:
-        anios.append(hoy.year + 1)  # UF de enero, publicada desde el 10 de diciembre
+    if hoy.month == 12:
+        # UF de enero (publicada desde el 10 de diciembre) y UTM de enero, si la CMF la publica antes del día 1.
+        # Un año sin datos aún es un 404 normal (SinDatos).
+        anios.append(hoy.year + 1)
     return anios
 
 

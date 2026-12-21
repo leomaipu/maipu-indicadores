@@ -39,9 +39,11 @@ class Limites:
 class ErrorHTTP(Exception):
     """Falla de red o de protocolo. `codigo` es el estado HTTP si hubo respuesta. Sin URL en el mensaje."""
 
-    def __init__(self, mensaje: str, codigo: int | None = None) -> None:
+    def __init__(self, mensaje: str, codigo: int | None = None, es_json: bool = False) -> None:
         super().__init__(mensaje)
         self.codigo = codigo
+        # Si la respuesta de error venía como JSON (una respuesta de la propia API, no de un proxy o ruta errada).
+        self.es_json = es_json
 
 
 class _Excedido(Exception):
@@ -85,12 +87,14 @@ def obtener_json(url: str, nombre: str, limites: Limites, cabeceras: dict[str, s
         raise ErrorHTTP(f"La dirección de {nombre} no es HTTP(S).")
     peticion = urllib.request.Request(url, headers={"Accept": "application/json", **(cabeceras or {})})  # noqa: S310
     codigo = None
+    es_json = False
     mensaje = None
     datos = None
     try:
         datos = json.loads(_descargar(peticion, limites).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         codigo = exc.code
+        es_json = (exc.headers.get("Content-Type") or "").startswith("application/json")
         mensaje = f"{nombre} respondió con el error HTTP {exc.code}."
         exc.close()
     except _Excedido:
@@ -100,5 +104,5 @@ def obtener_json(url: str, nombre: str, limites: Limites, cabeceras: dict[str, s
     except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
         mensaje = f"No se pudo conectar a {nombre} ({type(getattr(exc, 'reason', exc)).__name__})."
     if mensaje:
-        raise ErrorHTTP(mensaje, codigo)
+        raise ErrorHTTP(mensaje, codigo, es_json)
     return datos

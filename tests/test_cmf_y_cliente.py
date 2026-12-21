@@ -90,6 +90,8 @@ class TestFuenteCMF:
             FuenteCMF("  ")
         with pytest.raises(ErrorCMF, match="HTTPS"):
             FuenteCMF(KEY_PRUEBA, "http://api.cmfchile.cl")
+        with pytest.raises(ErrorCMF, match="HTTPS"):
+            FuenteCMF(KEY_PRUEBA, "http://127.0.0.1.dominio-ajeno.tld")
         f = FuenteCMF(KEY_PRUEBA)
         assert KEY_PRUEBA not in repr(f) and KEY_PRUEBA not in str(f)
         with pytest.raises(ErrorCMF, match="Período"):
@@ -147,10 +149,23 @@ class TestCliente:
         cliente.en_fecha(Indicador.UTM, date(2026, 12, 21))
         assert len(servidor.pedidos) == 1  # la segunda vino de la caché
         # Vence la caché corta y el servicio se cae: se usa el último valor conocido, marcado.
-        del cache.datos["maipu-indicadores:v1:UTM:2026-12-21"]
+        del cache.datos["maipu-indicadores:v1:UTM:2026-12-01"]
         servidor.responder("/v1/indicadores/utm/", {}, estado=503)
         respuesta = cliente.en_fecha(Indicador.UTM, date(2026, 12, 21))
         assert respuesta.respaldo and respuesta.valor.valor == D(72802)
+        # Otro día del mismo mes comparte el respaldo de la UTM.
+        assert cliente.en_fecha(Indicador.UTM, date(2026, 12, 28)).respaldo
+
+    def test_404_sin_json_es_falla_y_usa_respaldo(self, servidor):
+        cache = CacheMemoria()
+        servidor.responder("/v1/indicadores/utm/", respuesta_servicio())
+        cliente = ClienteIndicadores(servidor.url, "tok", cache=cache, limites=RAPIDO)
+        cliente.en_fecha(Indicador.UTM, date(2026, 12, 21))
+        del cache.datos["maipu-indicadores:v1:UTM:2026-12-01"]
+        servidor.responder(
+            "/v1/indicadores/utm/", b"<h1>Not Found</h1>", estado=404, cabeceras={"Content-Type": "text/html"}
+        )
+        assert cliente.en_fecha(Indicador.UTM, date(2026, 12, 21)).respaldo
 
     def test_sin_respaldo_falla(self, servidor):
         servidor.responder("/v1/indicadores/utm/", {}, estado=503)
@@ -170,6 +185,7 @@ class TestCliente:
             respuesta_servicio(indicador="UF"),
             respuesta_servicio(valor="-1"),
             respuesta_servicio(valor="abc"),
+            respuesta_servicio(provisorio="false"),
             {"indicador": "UTM"},
             ["no", "es", "objeto"],
         ],

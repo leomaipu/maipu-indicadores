@@ -12,13 +12,19 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("app", help="Nombre de la app: minúsculas, números y guiones (ej. reservas).")
+        parser.add_argument(
+            "--carpeta",
+            default="",
+            help="Dónde crearlo (por defecto INDICADORES_TOKENS_DIR, que el web monta de solo lectura).",
+        )
 
-    def handle(self, *args, app, **options):
+    def handle(self, *args, app, carpeta, **options):
         if not _NOMBRE_APP.fullmatch(app):
             raise CommandError("Nombre inválido: solo minúsculas, números y guiones.")
-        if not settings.INDICADORES_TOKENS_DIR:
-            raise CommandError("Falta INDICADORES_TOKENS_DIR.")
-        archivo = Path(settings.INDICADORES_TOKENS_DIR) / f"{app}.token"
+        carpeta = carpeta or settings.INDICADORES_TOKENS_DIR
+        if not carpeta:
+            raise CommandError("Falta INDICADORES_TOKENS_DIR o --carpeta.")
+        archivo = Path(carpeta) / f"{app}.token"
         if archivo.exists():
             raise CommandError(f"{archivo.name} ya existe. Para rotarlo, bórrelo primero.")
         archivo.touch(mode=0o600)

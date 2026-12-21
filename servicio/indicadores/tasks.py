@@ -5,6 +5,7 @@ el registro, que llega a GlitchTip. Ningún mensaje incluye la key.
 """
 
 import logging
+import secrets
 from pathlib import Path
 
 from celery import shared_task
@@ -39,6 +40,14 @@ def sincronizar_indicador(codigo: str, fuente: FuenteCMF) -> Resultado | None:
         logger.error("No se pudo sincronizar %s: %s", indicador, exc)
         Sincronizacion.objects.create(indicador=indicador.value, exitosa=False, detalle=str(exc))
         return None
+    except Exception as exc:  # noqa: BLE001 - una falla de la base no debe impedir los otros indicadores
+        # Ej.: IntegrityError si alguien registró el mismo valor en el admin durante la corrida.
+        # El tipo, no el mensaje: así nada que venga de afuera llega al registro.
+        logger.exception("Falla inesperada al sincronizar %s (%s).", indicador, type(exc).__name__)
+        Sincronizacion.objects.create(
+            indicador=indicador.value, exitosa=False, detalle=f"Falla inesperada: {type(exc).__name__}"
+        )
+        return None
     problemas = resultado.rechazos + resultado.conflictos
     for problema in problemas:
         logger.error("Sincronización de %s: %s", indicador, problema)
@@ -57,7 +66,8 @@ def sincronizar_indicador(codigo: str, fuente: FuenteCMF) -> Resultado | None:
 @shared_task
 def sincronizar_todo() -> dict[str, bool]:
     """Sincroniza los indicadores activos. Un candado en Valkey evita dos corridas a la vez."""
-    if not cache.add(CANDADO, "1", SEGUNDOS_CANDADO):
+    dueno = secrets.token_hex(8)
+    if not cache.add(CANDADO, dueno, SEGUNDOS_CANDADO):
         logger.warning("Ya hay una sincronización en curso; se omite esta.")
         return {}
     try:
@@ -73,4 +83,6 @@ def sincronizar_todo() -> dict[str, bool]:
             for resultado in [sincronizar_indicador(codigo, fuente)]
         }
     finally:
-        cache.delete(CANDADO)
+        # Solo se libera el candado propio (si venció y otra corrida lo tomó, no se le borra).
+        if cache.get(CANDADO) == dueno:
+            cache.delete(CANDADO)

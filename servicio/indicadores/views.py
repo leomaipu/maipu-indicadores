@@ -74,6 +74,8 @@ def _fecha(request: HttpRequest) -> date:
     if not texto:
         return timezone.localdate()
     try:
+        if len(texto) != 10:  # solo AAAA-MM-DD (fromisoformat también acepta "20261221" o "2026-W52-1")
+            raise ValueError
         fecha = date.fromisoformat(texto)
     except ValueError:
         raise Rechazo(400, "La fecha debe tener el formato AAAA-MM-DD.") from None
@@ -141,8 +143,8 @@ def convertir(request: HttpRequest) -> JsonResponse:
     pesos = a_pesos(monto, valor, redondeo)
     return JsonResponse(
         {
-            "pesos": str(pesos),
-            "cantidad": str(monto.cantidad),
+            "pesos": format(pesos, "f"),
+            "cantidad": format(monto.cantidad, "f"),
             "unidad": monto.unidad,
             "redondeo": redondeo.value,
             "consultado_para": fecha.isoformat(),

@@ -23,7 +23,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Protocol
 
-from .dominio import Indicador, Monto, Redondeo, ValorIndicador, a_pesos
+from .dominio import Indicador, Monto, Redondeo, ValorIndicador, a_pesos, fecha_objetivo
 from .http_seguro import ErrorHTTP, Limites, obtener_json
 
 NOMBRE = "maipu-indicadores"
@@ -77,7 +77,8 @@ class ClienteIndicadores:
 
     def en_fecha(self, indicador: Indicador, fecha: date) -> Respuesta:
         """El valor que rige en `fecha` (si es futuro y aún no se publica, el último, marcado provisorio)."""
-        clave = f"{PREFIJO_CACHE}:{indicador}:{fecha.isoformat()}"
+        # Para la UTM, todo el mes comparte la entrada (y el respaldo sirve para cualquier día del mes).
+        clave = f"{PREFIJO_CACHE}:{indicador}:{fecha_objetivo(indicador, fecha).isoformat()}"
         reciente = self._leer_cache(clave)
         if reciente is not None:
             return Respuesta(reciente)
@@ -107,7 +108,9 @@ class ClienteIndicadores:
         try:
             datos = obtener_json(url, NOMBRE, self._limites, {"Authorization": f"Bearer {self._token}"})
         except ErrorHTTP as exc:
-            if exc.codigo == 404:
+            # 404 con JSON = el servicio no tiene el dato. Un 404 en HTML (URL mal configurada) es una falla
+            # y deja usar el respaldo.
+            if exc.codigo == 404 and exc.es_json:
                 raise SinValor(f"{NOMBRE} no tiene valores de {indicador} para esa fecha.") from None
             raise ErrorIndicadores(str(exc)) from None
         return _valor_desde_json(datos, indicador)
@@ -132,8 +135,10 @@ def _valor_desde_json(datos: object, esperado: Indicador) -> ValorIndicador:
             date.fromisoformat(datos["fecha"]),
             Decimal(str(datos["valor"])),
             str(datos["fuente"]),
-            bool(datos["provisorio"]),
+            datos["provisorio"],
         )
+        if not isinstance(valor.provisorio, bool):
+            raise TypeError
         if valor.indicador is not esperado or not valor.valor.is_finite() or valor.valor <= 0:
             raise ValueError
         return valor

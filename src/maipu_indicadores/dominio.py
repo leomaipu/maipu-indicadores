@@ -156,6 +156,11 @@ def a_pesos(monto: Monto, valor: ValorIndicador | None, redondeo: Redondeo) -> D
     return redondear(monto.cantidad * valor.valor, redondeo)
 
 
+def tiene_decimales_validos(indicador: Indicador, valor: Decimal) -> bool:
+    """ "72802" y "72802.00" sirven para la UTM; "72802.5" no."""
+    return valor == valor.quantize(Decimal(1).scaleb(-DECIMALES[indicador]))
+
+
 @dataclass(frozen=True)
 class ReglasValidacion:
     """Límites de cordura de un indicador. Un valor fuera de ellos es un error de la fuente."""
@@ -169,7 +174,7 @@ class ReglasValidacion:
 def validar(nuevo: ValorIndicador, anterior: ValorIndicador | None, reglas: ReglasValidacion) -> list[str]:
     """Errores del valor nuevo ([] si pasa). `anterior` es el último guardado antes de su fecha."""
     errores = []
-    if nuevo.valor.as_tuple().exponent < -DECIMALES[nuevo.indicador]:
+    if not tiene_decimales_validos(nuevo.indicador, nuevo.valor):
         errores.append(f"{nuevo.indicador} trae más decimales de los que publica la fuente.")
     if not reglas.minimo <= nuevo.valor <= reglas.maximo:
         errores.append(

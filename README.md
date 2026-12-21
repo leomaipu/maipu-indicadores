@@ -37,7 +37,7 @@ api.cmfchile.cl ◄──────── worker + beat ──┐
 |---|---|
 | `src/maipu_indicadores/` | Librería en Python puro, **sin dependencias**: dominio (conversión con redondeo), adaptador de la CMF, caso de uso de sincronización y **librería cliente** para las apps. |
 | `servicio/` | Servicio Django: base de datos, tareas programadas (Celery Beat), API interna y admin. |
-| `tests/` | Pruebas (105, cobertura ≥ 90 %). Usan un servidor CMF falso: no consumen cuota. |
+| `tests/` | Pruebas (cobertura ≥ 90 %, exigida). Usan un servidor CMF falso: no consumen cuota. |
 | `docs/` | [Operación](docs/operacion.md) e [integración en una app Django](docs/integrar-en-django.md). |
 
 ## API interna (solo lectura, token por app)
@@ -59,11 +59,11 @@ Todas con la cabecera `Authorization: Bearer <token>`. Valores como texto decima
 ```bash
 scripts/pruebas.sh                 # Ruff + pruebas dentro de la imagen de producción + coverage.xml
 cp .env.example .env               # completar (ver comentarios)
-mkdir -p secretos/apps             # secretos/cmf.key = la key (permiso 600); nunca a git
+mkdir -p secretos/apps             # secretos/cmf.key = la key; sudo chown 10001 secretos/cmf.key; nunca a git
 docker compose up -d --build
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
-docker compose exec web python manage.py crear_token reservas
+docker compose run --rm -v ./secretos/apps:/salida:Z web python manage.py crear_token reservas --carpeta /salida
 docker compose exec worker python manage.py sincronizar_indicadores
 ```
 

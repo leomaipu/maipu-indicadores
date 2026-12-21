@@ -12,6 +12,7 @@ from django.db import IntegrityError
 from indicadores import tokens
 from indicadores.models import Origen, Sincronizacion, ValorGuardado
 from indicadores.privacidad import limpiar_evento
+from indicadores.repositorio import RepositorioDjango
 from indicadores.tasks import CANDADO, sincronizar_todo
 
 pytestmark = pytest.mark.django_db
@@ -80,6 +81,7 @@ class TestApi:
             ("/v1/indicadores/ipc/", 404),
             ("/v1/indicadores/utm/", 404),  # sin datos
             ("/v1/indicadores/utm/?fecha=21-12-2026", 400),
+            ("/v1/indicadores/utm/?fecha=20261221", 400),
             ("/v1/indicadores/utm/?fecha=1900-01-01", 400),
             ("/v1/indicadores/utm/?fecha=2030-01-01", 400),
             ("/v1/indicadores/utm/serie/?meses=0", 400),
@@ -111,6 +113,15 @@ class TestApi:
         assert cercano["pesos"] == "9609"
         clp = get(client, "/v1/convertir/?cantidad=9500&unidad=CLP").json()
         assert clp["pesos"] == "9500" and clp["valor_usado"] is None
+        exponente = get(client, "/v1/convertir/?cantidad=1E%2B5&unidad=CLP&redondeo=ninguno").json()
+        assert exponente["pesos"] == "100000" and exponente["cantidad"] == "100000"
+
+    def test_salud_sin_base(self, client, monkeypatch):
+        def falla():
+            raise OSError("sin base")
+
+        monkeypatch.setattr("indicadores.views.connection.cursor", falla)
+        assert client.get("/salud/").status_code == 503
 
 
 class TestTokens:
@@ -143,6 +154,8 @@ class TestTokens:
         settings.INDICADORES_TOKENS_DIR = ""
         with pytest.raises(Exception, match="Falta"):
             call_command("crear_token", "otra")
+        call_command("crear_token", "otra", carpeta=str(tmp_path))
+        assert (tmp_path / "otra.token").exists()
 
 
 @pytest.fixture
@@ -201,6 +214,38 @@ class TestSincronizacion:
         assert sincronizar_todo() == {}
         assert "Falta la API key" in caplog.text
 
+    def test_falla_inesperada_no_detiene_los_otros(self, cmf, settings, monkeypatch, caplog):
+        settings.INDICADORES_ACTIVOS = ["UTM", "UF"]
+        original = RepositorioDjango.guardar
+
+        def guardar_falla(self, valor):
+            if valor.indicador.value == "UTM":
+                raise IntegrityError("duplicado")
+            original(self, valor)
+
+        monkeypatch.setattr(RepositorioDjango, "guardar", guardar_falla)
+        assert sincronizar_todo() == {"UTM": False, "UF": True}
+        assert "IntegrityError" in Sincronizacion.objects.get(indicador="UTM").detalle
+
+    def test_candado_ajeno_no_se_borra(self, cmf, settings, monkeypatch):
+        from django.core.cache import cache
+
+        settings.INDICADORES_ACTIVOS = ["UTM"]
+        from indicadores import tasks
+
+        original = tasks.sincronizar_indicador
+
+        def otra_corrida_toma_el_candado(codigo, fuente):
+            cache.set(CANDADO, "ajeno", 60)  # el propio venció y otra corrida lo tomó
+            return original(codigo, fuente)
+
+        monkeypatch.setattr("indicadores.tasks.sincronizar_indicador", otra_corrida_toma_el_candado)
+        try:
+            sincronizar_todo()
+            assert cache.get(CANDADO) == "ajeno"
+        finally:
+            cache.delete(CANDADO)
+
     def test_candado(self, cmf):
         from django.core.cache import cache
 
@@ -243,7 +288,7 @@ class TestModeloYAdmin:
 
     def test_agregar_valor_manual(self, admin_client):
         guardar("UTM", date(2026, 11, 1), "72500")
-        datos = {"indicador": "UTM", "fecha": "2026-12-01", "valor": "72802", "nota": "Publicado por el SII"}
+        datos = {"indicador": "UTM", "fecha": "2026-12-01", "valor": "72802.00", "nota": "Publicado por el SII"}
         respuesta = admin_client.post("/admin/indicadores/valorguardado/add/", datos)
         assert respuesta.status_code == 302
         manual = ValorGuardado.objects.get(fecha=date(2026, 12, 1))
@@ -255,6 +300,7 @@ class TestModeloYAdmin:
             ({"indicador": "UTM", "fecha": "2026-12-01", "valor": "72802", "nota": ""}, "de dónde sale"),
             ({"indicador": "UTM", "fecha": "2026-12-05", "valor": "72802", "nota": "x"}, "día 1"),
             ({"indicador": "UTM", "fecha": "2026-12-01", "valor": "72802.50", "nota": "x"}, "0 decimales"),
+            ({"indicador": "UTM", "fecha": "2027-12-01", "valor": "72802", "nota": "x"}, "demasiado futura"),
             ({"indicador": "UTM", "fecha": "2026-12-01", "valor": "95000", "nota": "x"}, "cambia"),
             ({"indicador": "UTM", "fecha": "2026-11-01", "valor": "72500", "nota": "x"}, "Ya hay un valor"),
         ],
@@ -284,3 +330,52 @@ def test_limpiar_evento_para_glitchtip():
     }
     limpio = str(limpiar_evento(evento))
     assert KEY_PRUEBA not in limpio and TOKEN_PRUEBA not in limpio and "[filtrada]" in limpio
+
+
+@pytest.mark.parametrize(
+    ("quitar", "agregar", "mensaje"),
+    [
+        ("DATABASE_URL", {}, "DATABASE_URL"),
+        ("VALKEY_URL", {}, "VALKEY_URL"),
+        ("DJANGO_SECRET_KEY", {}, "DJANGO_SECRET_KEY"),
+        (None, {"INDICADORES_ACTIVOS": "UTM,IPC"}, "INDICADORES_ACTIVOS"),
+        (None, {"INDICADORES_UTM_MINIMO": "abc"}, "deben ser números"),
+        (None, {"INDICADORES_UF_VARIACION_MAXIMA": "2"}, "no son coherentes"),
+    ],
+)
+def test_produccion_no_arranca_con_configuracion_incompleta(quitar, agregar, mensaje):
+    import os
+    import subprocess
+    import sys
+
+    entorno = {k: v for k, v in os.environ.items() if k not in (quitar, "DJANGO_DEBUG")}
+    entorno.setdefault("VALKEY_URL", "redis://valkey-de-prueba:6379/0")
+    if quitar:
+        entorno.pop(quitar, None)
+    entorno.update(agregar)
+    proceso = subprocess.run(  # noqa: S603 - comando fijo, sin datos externos
+        [sys.executable, "-c", "import django; django.setup()"],
+        env={**entorno, "DJANGO_SETTINGS_MODULE": "config.settings"},
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd="servicio",
+    )
+    assert proceso.returncode != 0 and mensaje in proceso.stderr
+
+
+def test_tokens_invalidos_detienen_el_arranque(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    (tmp_path / "reservas.token").write_text("corto")
+    proceso = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", "import django; django.setup()"],
+        env={**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings", "INDICADORES_TOKENS_DIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd="servicio",
+    )
+    assert proceso.returncode != 0 and "demasiado corto" in proceso.stderr

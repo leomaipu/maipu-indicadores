@@ -56,7 +56,8 @@ class FuenteCMF:
     def __init__(self, api_key: str, url_base: str = URL_BASE, limites: Limites | None = None) -> None:
         if not api_key or not api_key.strip():
             raise ErrorCMF("Falta la API key de la CMF.")
-        if not url_base.startswith("https://") and not url_base.startswith("http://127.0.0.1"):
+        partes = urllib.parse.urlsplit(url_base)
+        if partes.scheme != "https" and not (partes.scheme == "http" and partes.hostname == "127.0.0.1"):
             # http solo para el servidor falso de las pruebas, en la propia máquina.
             raise ErrorCMF("La dirección de la CMF debe ser HTTPS.")
         self._api_key = api_key.strip()

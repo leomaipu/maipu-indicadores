@@ -5,11 +5,22 @@ una nota y queda con el usuario que lo registró. Nada se edita: se borra (solo 
 vuelve a registrar, y el admin de Django deja la huella en su historial.
 """
 
+from datetime import timedelta
+
 from django import forms
 from django.conf import settings
 from django.contrib import admin
+from django.utils import timezone
 
-from maipu_indicadores.dominio import DECIMALES, Indicador, ReglasValidacion, ValorIndicador, validar
+from maipu_indicadores.dominio import (
+    DECIMALES,
+    Indicador,
+    ReglasValidacion,
+    ValorIndicador,
+    tiene_decimales_validos,
+    validar,
+)
+from maipu_indicadores.sincronizacion import DIAS_FUTUROS_MAXIMOS
 
 from .models import Origen, Sincronizacion, ValorGuardado
 from .repositorio import RepositorioDjango
@@ -35,7 +46,9 @@ class ValorManualForm(forms.ModelForm):
         """(campo, mensaje) de cada problema, en orden: forma, duplicado y luego reglas de cordura."""
         if indicador is Indicador.UTM and fecha.day != 1:
             return [("fecha", "La UTM rige desde el día 1 del mes.")]
-        if valor.as_tuple().exponent < -DECIMALES[indicador]:
+        if fecha > timezone.localdate() + timedelta(days=DIAS_FUTUROS_MAXIMOS):
+            return [("fecha", "Fecha demasiado futura: revise el año.")]
+        if not tiene_decimales_validos(indicador, valor):
             return [("valor", f"{indicador} se publica con {DECIMALES[indicador]} decimales.")]
         repositorio = RepositorioDjango()
         if repositorio.obtener(indicador, fecha):

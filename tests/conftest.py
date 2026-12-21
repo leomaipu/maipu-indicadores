@@ -26,6 +26,7 @@ class ServidorFalso:
                 estado, cuerpo, espera, cabeceras = servidor.rutas.get(ruta, (404, b"{}", 0, {}))
                 if isinstance(cuerpo, dict | list):
                     cuerpo = json.dumps(cuerpo).encode()
+                    cabeceras = {"Content-Type": "application/json", **cabeceras}
                 self.send_response(estado)
                 for nombre, valor in cabeceras.items():
                     self.send_header(nombre, valor)

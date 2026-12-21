@@ -19,6 +19,8 @@ SECRET_KEY = env.str("DJANGO_SECRET_KEY", default="")
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 if not DEBUG and (not SECRET_KEY or not ALLOWED_HOSTS):
     raise ImproperlyConfigured("Faltan DJANGO_SECRET_KEY o DJANGO_ALLOWED_HOSTS (ver .env.example).")
+# El healthcheck de Docker consulta http://127.0.0.1:8000/salud/ desde dentro del contenedor.
+ALLOWED_HOSTS += [h for h in ("127.0.0.1", "localhost") if h not in ALLOWED_HOSTS]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -60,12 +62,19 @@ TEMPLATES = [
 
 # PostgreSQL propio del servicio (contenedor aparte). Con PgBouncer en modo transacción, poner
 # DB_PGBOUNCER=true: desactiva los cursores del lado del servidor, que ese modo no soporta.
-DATABASES = {"default": env.db("DATABASE_URL", default="sqlite:////tmp/no-configurada.sqlite3")}
+# Sin DATABASE_URL en producción no se arranca: una base SQLite efímera respondería "ok" sin datos.
+if not DEBUG and not env.str("DATABASE_URL", default=""):
+    raise ImproperlyConfigured("Falta DATABASE_URL (ver .env.example).")
+DATABASES = {"default": env.db("DATABASE_URL", default="sqlite:////tmp/desarrollo.sqlite3")}
 if env.bool("DB_PGBOUNCER", default=False):
     DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=0)
 
 VALKEY_URL = env.str("VALKEY_URL", default="")
+# Sin Valkey en producción, beat y worker no se ven (cada uno tendría su cola en memoria) y nada se
+# sincronizaría, sin ningún error. Por eso es obligatorio.
+if not DEBUG and not VALKEY_URL:
+    raise ImproperlyConfigured("Falta VALKEY_URL: lo usan la cola de Celery y el candado de sincronización.")
 if VALKEY_URL:
     CACHES = {
         "default": {
@@ -117,12 +126,14 @@ SECURE_REFERRER_POLICY = "same-origin"
 SILENCED_SYSTEM_CHECKS = ["security.W004", "security.W008"] if DETRAS_DE_PROXY else []
 
 # --- Fuente oficial: API de la CMF ------------------------------------------------------------
-# La key SOLO la necesitan el worker y beat. Preferir el archivo de secreto (600) a la variable.
+# La key SOLO la necesita el worker. Preferir el archivo de secreto (600) a la variable.
 CMF_API_KEY_FILE = env.str("CMF_API_KEY_FILE", default="")
 CMF_API_KEY = env.str("CMF_API_KEY", default="")
 CMF_URL_BASE = env.str("CMF_URL_BASE", default="https://api.cmfchile.cl/api-sbifv3/recursos_api")
 
-INDICADORES_ACTIVOS = env.list("INDICADORES_ACTIVOS", default=["UTM", "UF", "USD"])
+INDICADORES_ACTIVOS = [c.strip().upper() for c in env.list("INDICADORES_ACTIVOS", default=["UTM", "UF", "USD"])]
+if not INDICADORES_ACTIVOS or not set(INDICADORES_ACTIVOS) <= {"UTM", "UF", "USD"}:
+    raise ImproperlyConfigured("INDICADORES_ACTIVOS acepta solo UTM, UF y USD, separados por coma.")
 
 
 def _reglas(codigo: str, minimo: str, maximo: str, variacion: str) -> dict[str, Decimal]:
