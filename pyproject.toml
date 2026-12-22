@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "maipu-indicadores"
-version = "0.0.0"
+version = "1.0.0"
 description = "UTM, UF y dólar observado de la CMF: núcleo, adaptador y librería cliente del servicio compartido."
 readme = "README.md"
 license = "Apache-2.0"
